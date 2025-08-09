@@ -1,0 +1,403 @@
+<!--
+Habit Tracker - single-file HTML (HTML5 + CSS3 + JavaScript)
+Features:
+- Add/Edit/Delete habits
+- Daily check-in (marks for "today")
+- Persistent using localStorage
+- Progress donut (Canvas)
+- Dark/Light mode
+- Responsive layout
+- Drag-and-drop reordering
+- Simple animations & accessible controls
+
+Save this file as habit-tracker.html and open it in a browser.
+-->
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Habit Tracker</title>
+  <style>
+    :root{
+      --bg: #f5f7fb;
+      --card: #ffffff;
+      --muted: #6b7280;
+      --accent: #4f46e5;
+      --success: #10b981;
+      --danger: #ef4444;
+      --glass: rgba(255,255,255,0.6);
+      --radius: 14px;
+      --shadow: 0 8px 24px rgba(33,33,33,0.08);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    [data-theme="dark"]{
+      --bg: #0b1220;
+      --card: #0f1724;
+      --muted: #9aa4b2;
+      --accent: #7c3aed;
+      --glass: rgba(255,255,255,0.03);
+      color: #e6eef8;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      background:linear-gradient(180deg,var(--bg), #e8eefb 60%);
+      padding:28px;display:flex;align-items:center;justify-content:center;
+    }
+    .app{
+      width:100%;max-width:980px;background:var(--card);border-radius:18px;padding:22px;box-shadow:var(--shadow);
+      display:grid;grid-template-columns:1fr 360px;gap:18px;align-items:start;
+    }
+    header{display:flex;align-items:center;gap:12px}
+    h1{margin:0;font-size:20px}
+    .meta{margin-left:auto;display:flex;gap:10px;align-items:center}
+    .btn{background:var(--glass);border:none;padding:8px 12px;border-radius:10px;cursor:pointer}
+    .btn-primary{background:linear-gradient(90deg,var(--accent),#6d28d9);color:white;box-shadow:0 6px 18px rgba(79,70,229,0.18)}
+    .controls{display:flex;gap:8px}
+    /* left column */
+    .left{padding:6px}
+    .add-box{display:flex;gap:8px;margin-top:12px}
+    input[type="text"]{flex:1;padding:10px;border-radius:10px;border:1px solid #e6e9f0;background:transparent}
+    .habits{margin-top:18px;display:flex;flex-direction:column;gap:10px}
+    .habit{display:flex;align-items:center;gap:12px;padding:12px;border-radius:12px;background:linear-gradient(180deg,rgba(250,250,255,0.6),rgba(250,250,255,0.4));box-shadow:0 6px 14px rgba(22,22,22,0.04);border:1px solid rgba(100,100,110,0.04)}
+    [data-theme="dark"] .habit{background:linear-gradient(180deg,rgba(255,255,255,0.02),rgba(255,255,255,0.01))}
+    .drag-handle{cursor:grab;padding:6px;border-radius:8px}
+    .title{flex:1}
+    .small{font-size:13px;color:var(--muted)}
+    .actions{display:flex;gap:6px}
+    .small-btn{padding:6px 8px;border-radius:8px;border:1px solid rgba(0,0,0,0.06);background:transparent}
+    .check{width:18px;height:18px;border-radius:6px;border:2px solid #dbeafe;display:grid;place-items:center}
+    .checked{background:linear-gradient(90deg,var(--success),#059669);border:0;color:#fff}
+
+    /* right column */
+    .panel{padding:12px;border-radius:12px;background:linear-gradient(180deg,rgba(255,255,255,0.6),rgba(255,255,255,0.4));}
+    .stats{display:flex;flex-direction:column;gap:12px}
+    .donut-wrap{display:flex;align-items:center;gap:12px}
+    canvas{width:140px;height:140px}
+    .stat-list{display:flex;flex-direction:column;gap:6px}
+    .muted{color:var(--muted)}
+
+    footer{margin-top:14px;display:flex;justify-content:space-between;align-items:center}
+
+    /* modal */
+    .modal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.35)}
+    .modal.show{display:flex}
+    .card{background:var(--card);padding:16px;border-radius:12px;min-width:320px}
+
+    /* responsive */
+    @media (max-width:880px){
+      .app{grid-template-columns:1fr;}
+      .panel{order:2}
+    }
+  </style>
+</head>
+<body data-theme="light">
+  <div class="app" role="application" aria-label="Habit tracker app">
+    <div class="left">
+      <header>
+        <div>
+          <h1>Habit Tracker</h1>
+          <div class="small muted">Build small wins daily — tracks habits for today</div>
+        </div>
+        <div class="meta">
+          <div class="controls">
+            <button id="themeToggle" class="btn" title="Toggle dark/light">🌙</button>
+            <button id="clearToday" class="btn" title="Clear today's checks">Reset Today</button>
+            <button id="addHabitBtn" class="btn-primary">+ Add Habit</button>
+          </div>
+        </div>
+      </header>
+
+      <div class="add-box" style="margin-top:12px">
+        <input id="quickAdd" type="text" placeholder="Add a quick habit (press Enter)" aria-label="Add habit quick input" />
+        <button id="quickAddBtn" class="btn">Add</button>
+      </div>
+
+      <section class="habits" id="habitsList" aria-live="polite" aria-label="Your habits list">
+        <!-- habit items injected here -->
+      </section>
+
+      <footer>
+        <div class="small muted">Local only • Data stored in your browser</div>
+        <div class="small muted">Today: <span id="todayDate"></span></div>
+      </footer>
+    </div>
+
+    <aside class="panel">
+      <div class="stats">
+        <div class="donut-wrap">
+          <canvas id="donut" width="140" height="140" aria-hidden="true"></canvas>
+          <div>
+            <div style="font-weight:700;font-size:18px" id="percentLabel">0%</div>
+            <div class="small muted">of habits completed today</div>
+          </div>
+        </div>
+
+        <div class="stat-list">
+          <div class="small muted">Total habits: <strong id="totalHabits">0</strong></div>
+          <div class="small muted">Completed today: <strong id="completedHabits">0</strong></div>
+          <div class="small muted">Streak (consecutive days with ≥1 complete): <strong id="streak">0</strong></div>
+        </div>
+
+        <hr />
+        <div class="small muted">Tips</div>
+        <ul class="small muted">
+          <li>Keep habits short and specific.</li>
+          <li>Start with 1–3 habits and build gradually.</li>
+        </ul>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Modal for edit/add -->
+  <div class="modal" id="modal">
+    <div class="card">
+      <h3 id="modalTitle">Add Habit</h3>
+      <div style="margin-top:8px;display:flex;flex-direction:column;gap:8px;">
+        <input id="habitTitleInput" type="text" placeholder="Habit name" />
+        <div style="display:flex;gap:8px;justify-content:flex-end">
+          <button id="modalCancel" class="btn">Cancel</button>
+          <button id="modalSave" class="btn-primary">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* ------------------------------ Utilities ------------------------------ */
+    const $ = sel => document.querySelector(sel);
+    const todayKey = () => {
+      const d = new Date();
+      // format: YYYY-MM-DD
+      return d.toISOString().slice(0,10);
+    };
+
+    // storage structure: { habits: [ {id, title, checks: {date:true,...}, createdAt, order} ], meta: {lastResetDate, streak} }
+    const defaultState = { habits: [], meta: { lastResetDate: null, streak: 0 } };
+    const STORAGE_KEY = 'habit-tracker-v1';
+
+    function loadState(){
+      try{
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : defaultState;
+      }catch(e){
+        console.error('Failed to load state',e);return defaultState;
+      }
+    }
+    function saveState(state){
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    /* ------------------------------ App State ------------------------------ */
+    let state = loadState();
+
+    /* ------------------------------ DOM refs ------------------------------ */
+    const habitsList = $('#habitsList');
+    const quickAdd = $('#quickAdd');
+    const quickAddBtn = $('#quickAddBtn');
+    const addHabitBtn = $('#addHabitBtn');
+    const modal = $('#modal');
+    const modalTitle = $('#modalTitle');
+    const habitTitleInput = $('#habitTitleInput');
+    const modalCancel = $('#modalCancel');
+    const modalSave = $('#modalSave');
+    const todayDateEl = $('#todayDate');
+    const totalHabitsEl = $('#totalHabits');
+    const completedHabitsEl = $('#completedHabits');
+    const percentLabel = $('#percentLabel');
+    const donutCanvas = $('#donut');
+    const themeToggle = $('#themeToggle');
+    const clearTodayBtn = $('#clearToday');
+    const completedStreakEl = $('#streak');
+
+    let editingId = null;
+
+    /* ------------------------------ Date handling ------------------------------ */
+    function renderToday(){
+      const d = new Date();
+      todayDateEl.textContent = d.toLocaleDateString(undefined, {weekday:'short', month:'short', day:'numeric'});
+    }
+
+    /* ------------------------------ CRUD ------------------------------ */
+    function addHabit(title){
+      const id = 'h_' + Date.now().toString(36);
+      const order = state.habits.length ? Math.max(...state.habits.map(h=>h.order||0))+1 : 1;
+      state.habits.push({id, title, checks: {}, createdAt: Date.now(), order});
+      saveState(state);render();
+    }
+    function updateHabit(id, patch){
+      const idx = state.habits.findIndex(h=>h.id===id); if(idx<0) return;
+      state.habits[idx] = {...state.habits[idx], ...patch}; saveState(state); render();
+    }
+    function removeHabit(id){
+      state.habits = state.habits.filter(h=>h.id!==id); saveState(state); render();
+    }
+
+    /* ------------------------------ Check-in ------------------------------ */
+    function toggleCheck(id){
+      const date = todayKey();
+      const h = state.habits.find(x=>x.id===id); if(!h) return;
+      if(h.checks && h.checks[date]) delete h.checks[date]; else h.checks = {...h.checks, [date]:true };
+      saveState(state); render();
+    }
+
+    function clearToday(){
+      const date = todayKey();
+      state.habits.forEach(h=>{ if(h.checks && h.checks[date]) delete h.checks[date]; });
+      saveState(state); render();
+    }
+
+    /* ------------------------------ Drag & drop reordering ------------------------------ */
+    let dragSrcId = null;
+    function enableDrag(item){
+      item.setAttribute('draggable','true');
+      item.addEventListener('dragstart', e=>{ dragSrcId = item.dataset.id; item.classList.add('dragging'); });
+      item.addEventListener('dragend', e=>{ dragSrcId = null; item.classList.remove('dragging'); });
+      item.addEventListener('dragover', e=>{ e.preventDefault(); });
+      item.addEventListener('drop', e=>{
+        e.preventDefault(); const targetId = item.dataset.id; if(!dragSrcId || dragSrcId===targetId) return;
+        const srcIdx = state.habits.findIndex(h=>h.id===dragSrcId);
+        const tgtIdx = state.habits.findIndex(h=>h.id===targetId);
+        const [moved] = state.habits.splice(srcIdx,1);
+        state.habits.splice(tgtIdx,0,moved);
+        // reassign order
+        state.habits.forEach((h,i)=>h.order = i+1);
+        saveState(state); render();
+      });
+    }
+
+    /* ------------------------------ Rendering ------------------------------ */
+    function render(){
+      renderToday();
+      // sort by order
+      state.habits.sort((a,b)=> (a.order||0)-(b.order||0));
+      habitsList.innerHTML = '';
+      const date = todayKey();
+      let completed=0;
+      state.habits.forEach(h=>{
+        const isDone = !!(h.checks && h.checks[date]);
+        if(isDone) completed++;
+        const el = document.createElement('div');
+        el.className = 'habit'; el.dataset.id = h.id;
+
+        el.innerHTML = `
+          <div class="drag-handle" aria-hidden>≡</div>
+          <div style="width:36px;display:grid;place-items:center">
+            <button class="check ${isDone? 'checked':''}" data-action="toggle">${isDone? '✓':''}</button>
+          </div>
+          <div class="title">
+            <div style="font-weight:600">${escapeHtml(h.title)}</div>
+            <div class="small muted">Created ${timeAgo(h.createdAt)}</div>
+          </div>
+          <div class="actions">
+            <button class="small-btn" data-action="edit">Edit</button>
+            <button class="small-btn" data-action="delete">Delete</button>
+          </div>
+        `;
+
+        // event handlers
+        el.querySelector('[data-action="toggle"]').addEventListener('click', ()=> toggleCheck(h.id));
+        el.querySelector('[data-action="edit"]').addEventListener('click', ()=> openModal('Edit Habit', h.id));
+        el.querySelector('[data-action="delete"]').addEventListener('click', ()=>{ if(confirm('Delete this habit?')) removeHabit(h.id); });
+
+        // drag
+        enableDrag(el);
+        habitsList.appendChild(el);
+      });
+
+      totalHabitsEl.textContent = state.habits.length;
+      completedHabitsEl.textContent = completed;
+      const pct = state.habits.length ? Math.round((completed / state.habits.length) * 100) : 0;
+      percentLabel.textContent = pct + '%';
+      drawDonut(pct);
+      // simple streak calculation
+      calculateStreak();
+    }
+
+    /* ------------------------------ Donut chart ------------------------------ */
+    function drawDonut(percent){
+      const c = donutCanvas; const ctx = c.getContext('2d');
+      const dpr = window.devicePixelRatio || 1; const W = 140; const H = 140;
+      c.width = W * dpr; c.height = H * dpr; c.style.width = W + 'px'; c.style.height = H + 'px';
+      ctx.scale(dpr,dpr);
+      ctx.clearRect(0,0,W,H);
+      const cx = W/2, cy = H/2, r = 50, thickness = 14;
+      // background ring
+      ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.lineWidth = thickness; ctx.strokeStyle = '#e6eef8'; ctx.stroke();
+      // foreground
+      const end = (Math.PI*2) * (percent/100) - Math.PI/2;
+      ctx.beginPath(); ctx.arc(cx,cy,r,-Math.PI/2, end); ctx.lineWidth = thickness; ctx.lineCap='round';
+      // gradient
+      const grad = ctx.createLinearGradient(0,0,W,0); grad.addColorStop(0,'#4f46e5'); grad.addColorStop(1,'#059669');
+      ctx.strokeStyle = grad; ctx.stroke();
+      // center text
+      ctx.font = '600 18px Inter, Arial'; ctx.fillStyle = 'var(--muted)'; ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText(percent + '%', cx, cy);
+    }
+
+    /* ------------------------------ Modal ------------------------------ */
+    function openModal(title, id=null){
+      editingId = id; modalTitle.textContent = title; habitTitleInput.value = id ? (state.habits.find(h=>h.id===id)?.title || '') : '';
+      modal.classList.add('show'); habitTitleInput.focus();
+    }
+    function closeModal(){ modal.classList.remove('show'); editingId = null; }
+
+    modalCancel.addEventListener('click', closeModal);
+    modal.addEventListener('click', e=>{ if(e.target === modal) closeModal(); });
+    modalSave.addEventListener('click', ()=>{
+      const val = habitTitleInput.value.trim(); if(!val) return alert('Please type a habit name');
+      if(editingId) updateHabit(editingId, {title: val}); else addHabit(val);
+      closeModal();
+    });
+
+    addHabitBtn.addEventListener('click', ()=> openModal('Add Habit'));
+
+    quickAdd.addEventListener('keydown', e=>{ if(e.key === 'Enter') quickAddBtn.click(); });
+    quickAddBtn.addEventListener('click', ()=>{ const v = quickAdd.value.trim(); if(!v) return; addHabit(v); quickAdd.value=''; });
+
+    // clear today
+    clearTodayBtn.addEventListener('click', ()=>{ if(confirm('Clear today\'s checks?')) { clearToday(); } });
+
+    /* ------------------------------ Theme toggle ------------------------------ */
+    themeToggle.addEventListener('click', ()=>{
+      const body = document.body; const cur = body.getAttribute('data-theme'); const next = cur === 'dark' ? 'light' : 'dark'; body.setAttribute('data-theme', next);
+    });
+
+    /* ------------------------------ Helpers ------------------------------ */
+    function escapeHtml(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+    function timeAgo(ts){ if(!ts) return 'some time ago'; const s = Math.floor((Date.now()-ts)/1000); if(s<60) return s+'s ago'; if(s<3600) return Math.floor(s/60)+'m ago'; if(s<86400) return Math.floor(s/3600)+'h ago'; return Math.floor(s/86400)+'d ago'; }
+
+    /* ------------------------------ Streak logic ------------------------------ */
+    function calculateStreak(){
+      // count consecutive days (backwards) where at least one habit was completed
+      const datesWithChecks = new Set();
+      state.habits.forEach(h=> Object.keys(h.checks||{}).forEach(d=> datesWithChecks.add(d)) );
+      // convert to array and sort desc
+      const arr = Array.from(datesWithChecks).sort((a,b)=> b.localeCompare(a));
+      let streak = 0;
+      let cursor = new Date();
+      function keyFromDate(d){ return d.toISOString().slice(0,10); }
+      for(;;){
+        const k = keyFromDate(cursor);
+        if(arr.includes(k)) { streak++; cursor.setDate(cursor.getDate()-1); } else break;
+      }
+      state.meta.streak = streak; completedStreakEl.textContent = streak; saveState(state);
+    }
+
+    /* ------------------------------ Init ------------------------------ */
+    (function init(){
+      if(!state.habits) state = defaultState;
+      // if meta missing
+      state.meta = state.meta || { lastResetDate: null, streak: 0 };
+      render();
+    })();
+
+    // small accessibility: keyboard shortcut N to open add
+    window.addEventListener('keydown', e=>{ if(e.key.toLowerCase()==='n' && document.activeElement.tagName !== 'INPUT') { openModal('Add Habit'); } });
+
+  </script>
+</body>
+</html>
